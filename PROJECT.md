@@ -4,11 +4,9 @@
 
 Build a small, open-source numerical programming language inspired by JAX and Triton. The language expresses mathematical computations naturally, compiles them into optimized GPU kernels, and eventually supports transformations such as automatic differentiation and vectorization.
 
-This is a learning-first passion project, not a startup. Novelty and beating established frameworks are not requirements. Prefer understandable implementations, incremental milestones, correctness, high performance, and reproducible experiments.
+This is a learning-first passion project. Prefer understandable implementations, small reviewable PRs, explicit architectural decisions, correctness, high performance, and reproducible experiments over speculative abstractions.
 
-## Example Developer Experience
-
-The following syntax is provisional, not an existing implementation:
+## Target Developer Experience (v0.1)
 
 ```text
 let a = tensor([1, 2, 3, 4]);
@@ -23,7 +21,7 @@ oxy run examples/add.oxy --device metal
 # [12, 16, 20, 24]
 ```
 
-Eventually:
+Longer-term (post-v0.1):
 
 ```text
 fn loss(w, x, y) {
@@ -32,106 +30,123 @@ fn loss(w, x, y) {
 let gradient = grad(loss, arg=0);
 ```
 
-The long-term goal is to transform functions and compile their resulting computations, rather than merely dispatch a fixed collection of prewritten kernels.
-
 ## Architecture
 
 ```mermaid
 flowchart TD
     A[Source language] --> B[Lexer and parser]
-    B --> C[AST and semantic analysis]
+    B --> C[Arena AST and semantic checks]
     C --> D[Tensor IR]
-    D --> E[Graph optimization and transformations]
-    E --> F[Kernel IR and scheduling]
-    F --> G[Metal source generation]
-    G --> H[Metal runtime]
-    E --> I[CPU reference evaluator]
+    D --> E[Graph optimization and fusion]
+    E --> F[Metal source generation]
+    F --> G[Metal runtime]
+    E --> H[CPU reference evaluator]
 ```
 
-- **Frontend:** tokenize source, parse expressions and statements, resolve variables, report errors with source locations.
-- **Tensor IR:** represent operations, shapes, dtypes, and dependencies independently of source syntax.
-- **Graph optimizer:** simplify expressions, remove unused operations, and fuse compatible elementwise operations.
-- **Kernel IR:** represent indexing, loops, loads, stores, and parallel execution; introduce tiles later.
-- **Metal backend:** generate Metal Shading Language (MSL), compile pipelines, and dispatch kernels.
-- **Runtime:** own buffers, track execution dependencies, and synchronize when results are needed.
-- **CPU evaluator:** straightforward reference implementation for correctness testing, not initially a native-code compiler.
+## Anti-Slop Engineering Rules
 
-## Technology Choices
+1. **No speculative abstractions:** Do not build multi-backend traits, unused IR fields, or generic frameworks before a concrete need exists.
+2. **Decision Gate before every phase:** Lock data layouts, syntax, and semantics in an ADR under [docs/decisions/](./docs/decisions/) before writing code.
+3. **One focused PR per slice:** Each PR has a clear goal, explicit non-goals, error/edge-case tests, and (for hot paths) allocation notes + `criterion` benchmarks.
+4. **Plan v0.1 PR-by-PR; keep v0.2+ coarse:** Do not over-design Milestones 4–5 until we have real Metal execution and benchmark data from v0.1.
 
-- Rust for compiler, CLI, and runtime (current stable toolchain).
-- Handwritten lexer and Pratt parser initially.
-- Custom IR; avoid LLVM, MLIR, and XLA initially to learn the underlying concepts.
-- Apple Metal as the first GPU target; investigate maintained Rust bindings such as `objc2-metal` before committing.
-- Python/NumPy as an optional independent test oracle; JAX as a later comparison.
-- Cargo tests for correctness; Criterion or a small dedicated harness for benchmarks.
+---
 
-These are starting decisions, not permanent constraints. The Metal backend requires a compatible Mac; CPU tests remain portable.
+## v0.1 Roadmap (PR-by-PR)
 
-## Milestones
+### Phase 1: Language Frontend & CPU Reference (Milestone 1)
+*Goal: a runnable v0.1 language on CPU that serves as our ground-truth answer key, with zero panics on bad input.*
 
-### Milestone 0: Learn Metal independently
-- [ ] Write a vector-add kernel and dispatch it from a Rust host.
-- [ ] Check results against a CPU implementation, including lengths not divisible by the threadgroup size.
-- [ ] Learn buffers, command queues, pipelines, thread grids, and threadgroups.
-- [ ] Implement naive matrix multiplication, then a tiled version.
-- [ ] Record timings and explain the effect of memory reuse.
+- **Decision Gate:** [ADR-0001](./docs/decisions/0001-v0.1-frontend-and-foundations.md) (approved) — flat `Vec` + `u32` ID arenas internally, S-expr + box-drawing tree views externally, `f32` everywhere, immutable variables with shadowing, handwritten `rustc`-style diagnostics (with note to revisit later), `criterion` for benchmarks.
+- [ ] **PR `feat/diagnostics` & `feat/lexer`** *(or combined if small — confirm before coding)*:
+  - Zero-allocation `Copy` tokens (`Token { kind: TokenKind, span: Span }` with `u32` byte offsets).
+  - Tokens for v0.1: `let`, `print`, `tensor`, identifiers, numbers, `+ - * / = ( ) [ ] , ;`, `//` comments, `Eof`.
+  - Handwritten `rustc`-style line/column + `^^^` snippet error renderer (zero external crates).
+  - Unit tests (UTF-8 spans, edge cases, malformed input) + `criterion` throughput benchmark.
+  - *Non-goals:* parsing, number-to-`f32` conversion, functions, multidimensional syntax.
+- [ ] **PR `feat/parser-ast`**:
+  - Handwritten Pratt parser populating a flat arena AST (`Vec<Expr>`, `Vec<Stmt>` with `u32` IDs).
+  - Supports `let` bindings, `print(...)`, `tensor([...])`, binary `+ - * /`, unary `-`, grouping `(...)`.
+  - Both human-readable AST views: compact S-expression formatter (for tests) and box-drawing tree formatter (`--dump-ast`).
+  - Parse error recovery/reporting with spans; zero panics on malformed tokens.
+- [ ] **PR `feat/cpu-eval`**:
+  - Direct CPU reference evaluator for `f32` scalars and 1D `f32` tensors.
+  - Equal-shape elementwise `+ - * /`, unary `-`, scalar↔tensor broadcasting, immutable variable environment with shadowing.
+  - Clear diagnostics for undefined variables, shape mismatches, division edge cases, and invalid arguments.
+  - CLI `oxy run <file> --device cpu` and `--dump-ast`, plus `examples/add.oxy`.
 
-### Milestone 1: Language and CPU execution
-- [ ] Implement tokens, source spans, and lexer errors.
-- [ ] Parse numeric literals, identifiers, parentheses, arithmetic, `let` statements, and `print` calls.
-- [ ] Implement precedence and unary minus.
-- [ ] Evaluate scalar expressions and variables on CPU.
-- [ ] Add one-dimensional `f32` tensors, equal-shape elementwise arithmetic, and scalar broadcasting.
-- [ ] Add shape validation and clear diagnostics.
+**Phase 1 Acceptance:** `oxy run examples/add.oxy --device cpu` prints `[12, 16, 20, 24]`. Invalid syntax, unknown variables, and mismatched shapes produce clean underlined diagnostics rather than panics.
 
-**Acceptance:** Run the example above on CPU and get the expected output. Invalid syntax, unknown variables, and incompatible shapes produce errors rather than panics.
+---
 
-### Milestone 2: Tensor IR
-Lower expressions into a typed, acyclic graph with explicit node IDs, shapes, and operation kinds:
+### Phase 2: Learn Metal Independently (Milestone 0)
+*Goal: gain direct, measured intuition for Apple Metal before generating GPU code from our compiler.*
 
-```text
-%0 = input a : tensor<4xf32>
-%1 = input b : tensor<4xf32>
-%2 = add %0, %1
-%3 = constant 2.0
-%4 = mul %2, %3
-return %4
-```
+- **Decision Gate (ADR-0002):** Choose maintained Rust Metal bindings (`objc2-metal` vs. alternatives) and GPU timing methodology (warmup, command-buffer completion sync, separate compile vs. kernel vs. end-to-end timings).
+- [ ] **PR `exp/metal-vec-add`**:
+  - Standalone Metal `f32` vector-add dispatched from Rust.
+  - Verified against CPU reference across lengths including non-multiples of threadgroup size (`0`, `1`, `17`, `1023`, `1_000_000`).
+  - Timings and hardware context logged in [DEVLOG.md](./DEVLOG.md).
+- [ ] **PR `exp/metal-matmul`**:
+  - Naive `f32` matrix multiplication on Metal, followed by a tiled threadgroup-memory version.
+  - CPU-verified with documented floating-point tolerance; GFLOP/s and memory-reuse impact recorded in [DEVLOG.md](./DEVLOG.md).
 
-- [ ] Lower AST into IR.
-- [ ] Validate dependencies and infer shapes.
-- [ ] Evaluate IR on CPU.
-- [ ] Add an IR dump command or flag.
+---
 
-### Milestone 3: Generated GPU execution (v0.1)
-- [ ] Generate MSL for supported elementwise operations.
-- [ ] Compile generated source and cache pipeline objects in-process.
-- [ ] Allocate and bind buffers, dispatch threads, and retrieve output.
-- [ ] Implement bounds checks for arbitrary supported tensor lengths.
-- [ ] Fuse a chain of elementwise operations into one kernel where legal.
-- [ ] Compare CPU and GPU outputs with documented floating-point tolerances.
-- [ ] Provide a CLI flag to dump generated MSL and disable fusion.
+### Phase 3: Tensor IR & Semantics-Preserving Passes (Milestone 2)
+*Goal: decouple mathematical operations from source syntax so graphs can be validated, inspected, and optimized.*
 
-**Acceptance:** The sample program runs on CPU and Metal, produces matching results, and fused GPU execution uses one compute dispatch for the arithmetic chain.
+- **Decision Gate (ADR-0003):** Tensor IR node layout (SSA-style flat `Vec<Node>` + `NodeId(u32)`), shape representation, and IR invariants (acyclic, topologically ordered, validated shapes).
+- [ ] **PR `feat/tensor-ir`**:
+  - Lower arena AST into typed Tensor IR with shape inference and graph validation.
+  - Human-readable IR printer (`oxy run --dump-ir`).
+  - IR-level CPU evaluator verified to match the AST CPU evaluator on all test cases.
+- [ ] **PR `feat/ir-passes`**:
+  - First clean, semantics-preserving passes (e.g., dead-code elimination, exact constant folding).
+  - Tests asserting identical numerical outputs before and after optimization.
 
-### Milestone 4: Numerical compiler depth
-Add multidimensional tensors, strides, broadcasting, reductions, matrix multiplication, transpose, and reshape. Introduce a lower-level IR for indexing and loops. Implement tiled matrix multiplication and experiment with threadgroup sizes, vectorization, buffer reuse, and kernel autotuning. Keep a correct fallback for each optimization.
+---
 
-### Milestone 5: JAX-like transformations
-- Pure functions and function calls with well-defined semantics.
-- Reverse-mode automatic differentiation validated against finite differences and a reference framework.
-- Shape-specialized compilation and caching (`jit`-like interface).
-- `vmap`-like batching transformations.
-- Train a small linear regression model, then an MLP using the language itself.
+### Phase 4: Metal Codegen & Elementwise Fusion (Milestone 3 / v0.1 Complete)
+*Goal: compile fused elementwise graphs to MSL and run them on Apple Silicon with verified CPU agreement.*
 
-### Long-term experiments (out of scope for v0.1)
-Distributed execution, automatic sharding, CUDA or other backends, quantization, transformer inference, visual compiler explorer, and Python/Rust bindings.
+- **Decision Gate (ADR-0004):** Elementwise fusion rules, MSL codegen conventions, in-process pipeline cache keys, buffer lifetime/reuse strategy, and CPU↔GPU floating-point tolerance policy (no silent fast-math).
+- [ ] **PR `feat/msl-codegen`**:
+  - Pure Tensor IR → Metal Shading Language (MSL) generator with bounds checks for arbitrary tensor lengths.
+  - `--dump-msl` CLI flag and portable snapshot tests (runs in Linux CI too).
+- [ ] **PR `feat/metal-runtime`**:
+  - Metal buffer allocation, MSL compilation + in-process pipeline cache, threadgrid dispatch, and readback.
+  - `--device metal` support and CPU-vs-Metal differential test suite.
+- [ ] **PR `feat/elementwise-fusion`**:
+  - Fuse contiguous elementwise chains into a single MSL kernel dispatch.
+  - `--no-fusion` CLI flag for A/B comparison.
+  - Benchmark comparing fused vs. unfused (compile time, kernel time, end-to-end latency) recorded in [DEVLOG.md](./DEVLOG.md).
+
+**v0.1 Acceptance:** `examples/add.oxy` runs on both `--device cpu` and `--device metal`, produces matching results within documented tolerance, and fused GPU execution runs the arithmetic chain in a single compute dispatch.
+
+---
+
+### Future Notes / Known Technical Debt to Revisit Post-v0.1
+- **Diagnostics renderer:** v0.1 uses a lightweight handwritten `rustc`-style snippet renderer (zero dependencies). Once multi-span diagnostics (e.g., highlighting two conflicting tensor definitions at once) become important, consider replacing the renderer with a dedicated crate such as `ariadne` or `miette`.
+
+---
+
+## Post-v0.1 Milestones (Coarse by Design)
+
+### Milestone 4: Numerical Compiler Depth
+Multidimensional tensors, strides, general broadcasting, reductions, matrix multiplication, transpose, and reshape. Lower-level Kernel IR for indexing/loops, tiled matmul codegen, vectorization, buffer reuse, and kernel autotuning (always keeping a verified fallback).
+
+### Milestone 5: JAX-Like Transformations
+Pure functions, reverse-mode automatic differentiation (`grad`) verified against finite differences, shape-specialized compilation/caching (`jit`), batching (`vmap`), and training a small linear regression model and MLP in `oxy`.
+
+### Explicitly Out of Scope for v0.1
+Distributed execution, automatic sharding, CUDA/non-Metal backends, quantization, transformer inference, visual compiler explorer, and Python/Rust bindings.
 
 ## Learning Resources
-- [Crafting Interpreters](https://craftinginterpreters.com/) — scanning, parsing, and evaluation.
-- [Apple Metal](https://developer.apple.com/metal/) — GPU execution and shading language.
-- [Triton tutorials](https://triton-lang.org/main/getting-started/tutorials/index.html) — kernel design and tiling.
-- [micrograd](https://github.com/karpathy/micrograd) — reverse-mode differentiation.
-- [tinygrad](https://github.com/tinygrad/tinygrad) — computation graphs and code generation.
-- [JAX documentation](https://docs.jax.dev/) — function transformations.
-- [Halide](https://halide-lang.org/) — separating algorithms from schedules.
+- [Crafting Interpreters](https://craftinginterpreters.com/) (Ch. 4–8) — scanning, parsing, and evaluation.
+- [Simple but Powerful Pratt Parsing](https://matklad.github.io/2020/04/13/simple-but-powerful-pratt-parsing.html) — precedence parsing in Rust.
+- [Flattening ASTs](https://www.cs.cornell.edu/~asampson/blog/flattening.html) — why flat `Vec` + index arenas beat pointer trees.
+- [Apple Metal: Performing Calculations on a GPU](https://developer.apple.com/documentation/metal/performing_calculations_on_a_gpu) — Metal compute fundamentals.
+- [Making Deep Learning Go Brrrr From First Principles](https://horace.io/brrr_intro.html) — memory bandwidth vs. compute and why kernel fusion matters.
+- [micrograd](https://github.com/karpathy/micrograd) — reverse-mode automatic differentiation.
+- [JAX Autodidax](https://docs.jax.dev/en/latest/autodidax.html) — how `jit`, `grad`, and `vmap` work internally.
