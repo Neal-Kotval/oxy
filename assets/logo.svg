@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 14 100 100" fill="none">
+  <style>
+    .frame { fill: #18181B; }
+    @media (prefers-color-scheme: dark) {
+      .frame { fill: #FFFFFF; }
+    }
+  </style>
+  <!-- Outer frame bars (transparent background) -->
+  <rect class="frame" x="38" y="18" width="52" height="16" rx="5" />
+  <rect class="frame" x="38" y="94" width="52" height="16" rx="5" />
+  <rect class="frame" x="18" y="38" width="16" height="52" rx="5" />
+  <rect class="frame" x="94" y="38" width="16" height="52" rx="5" />
+
+  <!-- Center cyan X-node -->
+  <g fill="#00E5FF">
+    <rect x="38" y="38" width="16" height="16" rx="4" />
+    <rect x="74" y="38" width="16" height="16" rx="4" />
+    <rect x="38" y="74" width="16" height="16" rx="4" />
+    <rect x="74" y="74" width="16" height="16" rx="4" />
+  </g>
+  <g stroke="#00E5FF" stroke-width="11" stroke-linecap="round">
+    <line x1="46" y1="46" x2="82" y2="82" />
+    <line x1="82" y1="46" x2="46" y2="82" />
+  </g>
+</svg>
