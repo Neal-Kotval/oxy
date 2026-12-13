@@ -2,6 +2,10 @@
 
 A small, open-source numerical computing language and GPU compiler in Rust (targeting Apple Metal first).
 
+> **Designed for the machine. Legible to the human by craft.**
+> `oxy` optimizes memory layouts, dataflow semantics, and kernel execution for CPU caches and Apple Silicon GPUs first — then earns human (and agent) usability through clean math syntax, glass-box stage dumps, and a local Compiler Explorer.
+
+- **Philosophy:** [PHILOSOPHY.md](./PHILOSOPHY.md)
 - **Roadmap & Architecture:** [PROJECT.md](./PROJECT.md)
 - **Agent Guidelines & PR Rules:** [AGENTS.md](./AGENTS.md)
 - **Architecture Decisions:** [docs/decisions/](./docs/decisions/)
