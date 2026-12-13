@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/logo.png" alt="oxy logo" width="112" />
+  <img src="./assets/logo.svg" alt="oxy logo" width="112" />
 </p>
 
 <h1 align="center">oxy</h1>
