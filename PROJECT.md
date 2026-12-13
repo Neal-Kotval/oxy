@@ -126,6 +126,20 @@ flowchart TD
 
 ---
 
+### Phase 5: Local Web Compiler Explorer (`oxy serve` / v0.1.5)
+*Goal: an interactive local web playground (Godbolt-style) that visualizes every real stage of the `oxy` compiler pipeline and runs live CPU vs. Metal benchmarks.*
+
+- **Decision Gate (ADR-0005):** Choose the lightweight local HTTP server approach, minimal frontend stack (zero-bloat HTML/CSS/JS vs. tiny framework), and JSON API contract between `oxy serve` and the UI.
+- [ ] **PR `feat/explorer-api`**:
+  - Structured JSON output for every compiler stage (tokens, AST, Tensor IR before/after fusion, generated MSL, diagnostics, CPU/Metal results and timings).
+  - Local `oxy serve` command serving the API and static UI on `127.0.0.1`.
+- [ ] **PR `feat/explorer-ui`**:
+  - Split-pane web UI: `oxy` code editor with sample presets on the left; live inspection tabs (Tokens, AST, Tensor IR, Generated Metal, Output & CPU-vs-Metal Timings) on the right, plus a toggle for fusion on/off.
+
+**Phase 5 Acceptance:** Running `oxy serve` opens a local Compiler Explorer where editing `oxy` code updates every pipeline tab live and shows real CPU vs. Metal (fused vs. unfused) timings.
+
+---
+
 ### Future Notes / Known Technical Debt to Revisit Post-v0.1
 - **Diagnostics renderer:** v0.1 uses a lightweight handwritten `rustc`-style snippet renderer (zero dependencies). Once multi-span diagnostics (e.g., highlighting two conflicting tensor definitions at once) become important, consider replacing the renderer with a dedicated crate such as `ariadne` or `miette`.
 
@@ -140,7 +154,7 @@ Multidimensional tensors, strides, general broadcasting, reductions, matrix mult
 Pure functions, reverse-mode automatic differentiation (`grad`) verified against finite differences, shape-specialized compilation/caching (`jit`), batching (`vmap`), and training a small linear regression model and MLP in `oxy`.
 
 ### Explicitly Out of Scope for v0.1
-Distributed execution, automatic sharding, CUDA/non-Metal backends, quantization, transformer inference, visual compiler explorer, and Python/Rust bindings.
+Distributed execution, automatic sharding, CUDA/non-Metal backends, quantization, transformer inference, and Python/Rust bindings.
 
 ## Learning Resources
 - [Crafting Interpreters](https://craftinginterpreters.com/) (Ch. 4–8) — scanning, parsing, and evaluation.
